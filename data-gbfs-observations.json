@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-28T06:35:03.940430+00:00",
+  "generated_at": "2026-11-28T12:51:22.007825+00:00",
   "method": {
     "scope": "GBFS vendor behavior only; no 311 records or complaint signals are used.",
     "comparison": "Newest website GBFS snapshot versus the newest older archived snapshot. Backfilled entries compare each archived snapshot against the one immediately before it in the repo's archive, which may be several days apart where the archive itself has a gap.",
@@ -28,6 +28,108 @@
     "interpretation": "Published point-in-time fleet observations, not proof of deployment intent, demand, service quality, or causation."
   },
   "snapshots": [
+    {
+      "snapshot_id": "20261128T125120Z",
+      "compared_with": "20261128T063502Z",
+      "observations": [
+        {
+          "category": "fleet_size",
+          "vendor": "Spin",
+          "text": "Spin published 736 vehicles, down 6 (0.8%) from the prior snapshot.",
+          "current": 736,
+          "previous": 742,
+          "change": -6,
+          "change_pct": -0.8
+        },
+        {
+          "category": "published_range",
+          "vendor": "Spin",
+          "text": "Spin\u2019s median published range was lower at 14.6 miles (-0.7 miles versus the prior snapshot).",
+          "current": 14.6,
+          "previous": 15.3,
+          "change": -0.7,
+          "unit": "miles"
+        },
+        {
+          "category": "fleet_size",
+          "vendor": "Veo",
+          "text": "Veo published 2,007 vehicles, unchanged 0 from the prior snapshot.",
+          "current": 2007,
+          "previous": 2007,
+          "change": 0,
+          "change_pct": 0.0
+        },
+        {
+          "category": "published_range",
+          "vendor": "Veo",
+          "text": "Veo\u2019s median published range was lower at 22.4 miles (-0.3 miles versus the prior snapshot).",
+          "current": 22.4,
+          "previous": 22.7,
+          "change": -0.3,
+          "unit": "miles"
+        },
+        {
+          "category": "geographic_concentration",
+          "vendor": "Veo",
+          "area": "Downtown review area",
+          "text": "Veo had 121 vehicles in the Downtown review area, up 15 (14.2%) from the prior snapshot.",
+          "current": 121,
+          "previous": 106,
+          "change": 15,
+          "change_pct": 14.2
+        }
+      ],
+      "vendor_metrics": {
+        "Spin": {
+          "current": {
+            "vehicle_count": 736,
+            "median_range_miles": 14.6,
+            "available_share_pct": 93.9,
+            "review_area_counts": {
+              "Arena District review area": 19,
+              "Short North review area": 36,
+              "Downtown review area": 34,
+              "Ohio State review area": 216
+            }
+          },
+          "previous": {
+            "vehicle_count": 742,
+            "median_range_miles": 15.3,
+            "available_share_pct": 94.1,
+            "review_area_counts": {
+              "Arena District review area": 20,
+              "Short North review area": 38,
+              "Downtown review area": 32,
+              "Ohio State review area": 224
+            }
+          }
+        },
+        "Veo": {
+          "current": {
+            "vehicle_count": 2007,
+            "median_range_miles": 22.4,
+            "available_share_pct": 97.4,
+            "review_area_counts": {
+              "Arena District review area": 76,
+              "Short North review area": 87,
+              "Downtown review area": 121,
+              "Ohio State review area": 132
+            }
+          },
+          "previous": {
+            "vehicle_count": 2007,
+            "median_range_miles": 22.7,
+            "available_share_pct": 97.9,
+            "review_area_counts": {
+              "Arena District review area": 74,
+              "Short North review area": 88,
+              "Downtown review area": 106,
+              "Ohio State review area": 127
+            }
+          }
+        }
+      }
+    },
     {
       "snapshot_id": "20261128T063502Z",
       "compared_with": "20261128T063343Z",
