@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-12T08:01:28.651351+00:00",
+  "generated_at": "2026-12-12T10:22:45.657695+00:00",
   "method": {
     "scope": "GBFS vendor behavior only; no 311 records or complaint signals are used.",
     "comparison": "Newest website GBFS snapshot versus the newest older archived snapshot. Backfilled entries compare each archived snapshot against the one immediately before it in the repo's archive, which may be several days apart where the archive itself has a gap.",
@@ -28,6 +28,191 @@
     "interpretation": "Published point-in-time fleet observations, not proof of deployment intent, demand, service quality, or causation."
   },
   "snapshots": [
+    {
+      "snapshot_id": "20261212T102244Z",
+      "compared_with": "20261212T102149Z",
+      "observations": [
+        {
+          "category": "fleet_size",
+          "vendor": "Spin",
+          "text": "Spin published 612 vehicles, unchanged 0 from the prior snapshot.",
+          "current": 612,
+          "previous": 612,
+          "change": 0,
+          "change_pct": 0.0
+        },
+        {
+          "category": "published_range",
+          "vendor": "Spin",
+          "text": "Spin\u2019s median published range was essentially unchanged at 19.3 miles (+0.0 miles versus the prior snapshot).",
+          "current": 19.3,
+          "previous": 19.3,
+          "change": 0.0,
+          "unit": "miles"
+        },
+        {
+          "category": "fleet_size",
+          "vendor": "Veo",
+          "text": "Veo published 1,979 vehicles, up 1 (0.1%) from the prior snapshot.",
+          "current": 1979,
+          "previous": 1978,
+          "change": 1,
+          "change_pct": 0.1
+        },
+        {
+          "category": "published_range",
+          "vendor": "Veo",
+          "text": "Veo\u2019s median published range was essentially unchanged at 22.1 miles (+0.0 miles versus the prior snapshot).",
+          "current": 22.1,
+          "previous": 22.1,
+          "change": 0.0,
+          "unit": "miles"
+        }
+      ],
+      "vendor_metrics": {
+        "Spin": {
+          "current": {
+            "vehicle_count": 612,
+            "median_range_miles": 19.3,
+            "available_share_pct": 98.4,
+            "review_area_counts": {
+              "Arena District review area": 24,
+              "Short North review area": 46,
+              "Downtown review area": 33,
+              "Ohio State review area": 47
+            }
+          },
+          "previous": {
+            "vehicle_count": 612,
+            "median_range_miles": 19.3,
+            "available_share_pct": 98.4,
+            "review_area_counts": {
+              "Arena District review area": 24,
+              "Short North review area": 46,
+              "Downtown review area": 33,
+              "Ohio State review area": 47
+            }
+          }
+        },
+        "Veo": {
+          "current": {
+            "vehicle_count": 1979,
+            "median_range_miles": 22.1,
+            "available_share_pct": 98.5,
+            "review_area_counts": {
+              "Arena District review area": 113,
+              "Short North review area": 109,
+              "Downtown review area": 194,
+              "Ohio State review area": 123
+            }
+          },
+          "previous": {
+            "vehicle_count": 1978,
+            "median_range_miles": 22.1,
+            "available_share_pct": 98.5,
+            "review_area_counts": {
+              "Arena District review area": 113,
+              "Short North review area": 110,
+              "Downtown review area": 195,
+              "Ohio State review area": 122
+            }
+          }
+        }
+      }
+    },
+    {
+      "snapshot_id": "20261212T102149Z",
+      "compared_with": "20261212T080127Z",
+      "observations": [
+        {
+          "category": "fleet_size",
+          "vendor": "Spin",
+          "text": "Spin published 612 vehicles, up 3 (0.5%) from the prior snapshot.",
+          "current": 612,
+          "previous": 609,
+          "change": 3,
+          "change_pct": 0.5
+        },
+        {
+          "category": "published_range",
+          "vendor": "Spin",
+          "text": "Spin\u2019s median published range was higher at 19.3 miles (+0.9 miles versus the prior snapshot).",
+          "current": 19.3,
+          "previous": 18.4,
+          "change": 0.9,
+          "unit": "miles"
+        },
+        {
+          "category": "fleet_size",
+          "vendor": "Veo",
+          "text": "Veo published 1,978 vehicles, up 7 (0.4%) from the prior snapshot.",
+          "current": 1978,
+          "previous": 1971,
+          "change": 7,
+          "change_pct": 0.4
+        },
+        {
+          "category": "published_range",
+          "vendor": "Veo",
+          "text": "Veo\u2019s median published range was essentially unchanged at 22.1 miles (+0.0 miles versus the prior snapshot).",
+          "current": 22.1,
+          "previous": 22.1,
+          "change": 0.0,
+          "unit": "miles"
+        }
+      ],
+      "vendor_metrics": {
+        "Spin": {
+          "current": {
+            "vehicle_count": 612,
+            "median_range_miles": 19.3,
+            "available_share_pct": 98.4,
+            "review_area_counts": {
+              "Arena District review area": 24,
+              "Short North review area": 46,
+              "Downtown review area": 33,
+              "Ohio State review area": 47
+            }
+          },
+          "previous": {
+            "vehicle_count": 609,
+            "median_range_miles": 18.4,
+            "available_share_pct": 97.9,
+            "review_area_counts": {
+              "Arena District review area": 24,
+              "Short North review area": 47,
+              "Downtown review area": 33,
+              "Ohio State review area": 46
+            }
+          }
+        },
+        "Veo": {
+          "current": {
+            "vehicle_count": 1978,
+            "median_range_miles": 22.1,
+            "available_share_pct": 98.5,
+            "review_area_counts": {
+              "Arena District review area": 113,
+              "Short North review area": 110,
+              "Downtown review area": 195,
+              "Ohio State review area": 122
+            }
+          },
+          "previous": {
+            "vehicle_count": 1971,
+            "median_range_miles": 22.1,
+            "available_share_pct": 98.3,
+            "review_area_counts": {
+              "Arena District review area": 118,
+              "Short North review area": 113,
+              "Downtown review area": 194,
+              "Ohio State review area": 121
+            }
+          }
+        }
+      },
+      "backfilled": true
+    },
     {
       "snapshot_id": "20261212T080127Z",
       "compared_with": "20261212T080033Z",
