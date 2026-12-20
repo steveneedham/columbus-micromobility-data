@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-20T03:52:17.199973+00:00",
+  "generated_at": "2026-12-20T10:00:17.623604+00:00",
   "method": {
     "scope": "GBFS vendor behavior only; no 311 records or complaint signals are used.",
     "comparison": "Newest website GBFS snapshot versus the newest older archived snapshot. Backfilled entries compare each archived snapshot against the one immediately before it in the repo's archive, which may be several days apart where the archive itself has a gap.",
@@ -28,6 +28,104 @@
     "interpretation": "Published point-in-time fleet observations, not proof of deployment intent, demand, service quality, or causation."
   },
   "snapshots": [
+    {
+      "snapshot_id": "20261220T100016Z",
+      "compared_with": "20261220T035216Z",
+      "observations": [
+        {
+          "category": "fleet_size",
+          "vendor": "Spin",
+          "text": "Spin published 530 vehicles, down 2 (0.4%) from the prior snapshot.",
+          "current": 530,
+          "previous": 532,
+          "change": -2,
+          "change_pct": -0.4
+        },
+        {
+          "category": "published_range",
+          "vendor": "Spin",
+          "text": "Spin\u2019s median published range was lower at 16.4 miles (-0.6 miles versus the prior snapshot).",
+          "current": 16.4,
+          "previous": 17.0,
+          "change": -0.6,
+          "unit": "miles"
+        },
+        {
+          "category": "fleet_size",
+          "vendor": "Veo",
+          "text": "Veo published 1,255 vehicles, down 36 (2.8%) from the prior snapshot.",
+          "current": 1255,
+          "previous": 1291,
+          "change": -36,
+          "change_pct": -2.8
+        },
+        {
+          "category": "published_range",
+          "vendor": "Veo",
+          "text": "Veo\u2019s median published range was lower at 20.1 miles (-1.4 miles versus the prior snapshot).",
+          "current": 20.1,
+          "previous": 21.5,
+          "change": -1.4,
+          "unit": "miles"
+        },
+        {
+          "category": "availability",
+          "vendor": "Veo",
+          "text": "Veo\u2019s published available share moved +1.1 percentage points to 98.4%.",
+          "change_percentage_points": 1.1
+        }
+      ],
+      "vendor_metrics": {
+        "Spin": {
+          "current": {
+            "vehicle_count": 530,
+            "median_range_miles": 16.4,
+            "available_share_pct": 96.2,
+            "review_area_counts": {
+              "Arena District review area": 7,
+              "Short North review area": 21,
+              "Downtown review area": 21,
+              "Ohio State review area": 14
+            }
+          },
+          "previous": {
+            "vehicle_count": 532,
+            "median_range_miles": 17.0,
+            "available_share_pct": 96.4,
+            "review_area_counts": {
+              "Arena District review area": 11,
+              "Short North review area": 21,
+              "Downtown review area": 22,
+              "Ohio State review area": 15
+            }
+          }
+        },
+        "Veo": {
+          "current": {
+            "vehicle_count": 1255,
+            "median_range_miles": 20.1,
+            "available_share_pct": 98.4,
+            "review_area_counts": {
+              "Arena District review area": 55,
+              "Short North review area": 77,
+              "Downtown review area": 96,
+              "Ohio State review area": 92
+            }
+          },
+          "previous": {
+            "vehicle_count": 1291,
+            "median_range_miles": 21.5,
+            "available_share_pct": 97.3,
+            "review_area_counts": {
+              "Arena District review area": 63,
+              "Short North review area": 88,
+              "Downtown review area": 96,
+              "Ohio State review area": 91
+            }
+          }
+        }
+      }
+    },
     {
       "snapshot_id": "20261220T035216Z",
       "compared_with": "20261220T035120Z",
