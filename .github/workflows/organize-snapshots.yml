@@ -1,53 +1,70 @@
 name: Organize Snapshot Files
 
-on: push: branches: - main paths: - 'snapshots/311_req*.json' - 'snapshots/columbus_scooters_2026*.csv' schedule: - cron: '15 6 * * *' workflow_dispatch: {}
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'snapshots/311_req*.json'
+      - 'snapshots/columbus_scooters_2026*.csv'
+  schedule:
+    - cron: '15 6 * * *'
+  workflow_dispatch: {}
 
-concurrency: group: organize-snapshots-${{ github.ref }} cancel-in-progress: false
+concurrency:
+  group: organize-snapshots-${{ github.ref }}
+  cancel-in-progress: false
 
-steps:
-  - name: Checkout repository
-    uses: actions/checkout@v4
-    with:
-      ref: main
-      fetch-depth: 0
+jobs:
+  organize:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
-  - name: Move snapshots into archive folders
-    shell: bash
-    run: |
-      set -euo pipefail
-      mkdir -p snapshots/archive2026/311_data snapshots/archive2026/vehicle_data
-      moved_311=0
-      moved_veh=0
-      while IFS= read -r -d '' file; do
-        mv -f "$file" snapshots/archive2026/311_data/
-        moved_311=$((moved_311 + 1))
-      done < <(find snapshots -maxdepth 1 -type f -name '311_req*.json' -print0)
-      while IFS= read -r -d '' file; do
-        mv -f "$file" snapshots/archive2026/vehicle_data/
-        moved_veh=$((moved_veh + 1))
-      done < <(find snapshots -maxdepth 1 -type f -name 'columbus_scooters_2026*.csv' -print0)
-      echo "Moved ${moved_311} 311 file(s) and ${moved_veh} vehicle snapshot file(s)"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
 
-  - name: Commit and push reorganized snapshots
-    shell: bash
-    run: |
-      set -euo pipefail
-      git config user.email "github-actions[bot]@users.noreply.github.com"
-      git config user.name "github-actions[bot]"
-      git add -A snapshots
-      if git diff --cached --quiet; then
-        echo "No snapshots to reorganize"
-        exit 0
-      fi
-      git commit -m "Organize 2026 snapshot files"
-      for attempt in 1 2 3; do
-        git pull --rebase --autostash origin main
-        if git push origin HEAD:main; then
-          echo "Push succeeded on attempt ${attempt}"
-          exit 0
-        fi
-        echo "Push failed on attempt ${attempt}; retrying in 5s..."
-        sleep 5
-      done
-      echo "Failed to push reorganized snapshots after 3 attempts"
-      exit 1
+      - name: Move snapshots into archive folders
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p snapshots/archive2026/311_data snapshots/archive2026/vehicle_data
+          moved_311=0
+          moved_veh=0
+          while IFS= read -r -d '' file; do
+            mv -f "$file" snapshots/archive2026/311_data/
+            moved_311=$((moved_311 + 1))
+          done < <(find snapshots -maxdepth 1 -type f -name '311_req*.json' -print0)
+          while IFS= read -r -d '' file; do
+            mv -f "$file" snapshots/archive2026/vehicle_data/
+            moved_veh=$((moved_veh + 1))
+          done < <(find snapshots -maxdepth 1 -type f -name 'columbus_scooters_2026*.csv' -print0)
+          echo "Moved ${moved_311} 311 file(s) and ${moved_veh} vehicle snapshot file(s)"
+
+      - name: Commit and push reorganized snapshots
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git add -A snapshots
+          if git diff --cached --quiet; then
+            echo "No snapshots to reorganize"
+            exit 0
+          fi
+          git commit -m "Organize 2026 snapshot files"
+          for attempt in 1 2 3; do
+            git pull --rebase --autostash origin main
+            if git push origin HEAD:main; then
+              echo "Push succeeded on attempt ${attempt}"
+              exit 0
+            fi
+            echo "Push failed on attempt ${attempt}; retrying in 5s..."
+            sleep 5
+          done
+          echo "Failed to push reorganized snapshots after 3 attempts"
+          exit 1
