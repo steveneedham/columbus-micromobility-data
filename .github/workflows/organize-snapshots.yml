@@ -1,3 +1,9 @@
+name: Organize Snapshot Files
+
+on: push: branches: - main paths: - 'snapshots/311_req*.json' - 'snapshots/columbus_scooters_2026*.csv' schedule: - cron: '15 6 * * *' workflow_dispatch: {}
+
+concurrency: group: organize-snapshots-${{ github.ref }} cancel-in-progress: false
+
 steps:
   - name: Checkout repository
     uses: actions/checkout@v4
