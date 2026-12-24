@@ -1,96 +1,7 @@
-name: Organize Snapshot Files
-
-on:steps:
-  - name: Checkout repository
-    uses: actions/checkout@v4
-    with:
-      # Always check out main cleanly so schedule/dispatch/push never hit detached HEAD
-      ref: main
-      fetch-depth: 0
-
-  - name: Move snapshots into archive folders
-    shell: bash
-    run: |
-      set -euo pipefail
-
-      # Guard in case snapshots/ does not exist yet
-      mkdir -p snapshots/archive2026/311_data snapshots/archive2026/vehicle_data
-
-      moved_311=0
-      moved_veh=0
-
-      # Use standard `mv -f` instead of per-file `git mv`:
-      # 1. Avoids rewriting .git/index on every file (100x faster on large backlogs)
-      # 2. Avoids `fatal: destination exists` or untracked-file aborts
-      # 3. `git add -A snapshots` in the next step still tracks all moves as renames
-      while IFS= read -r -d '' file; do
-        mv -f "$file" snapshots/archive2026/311_data/
-        moved_311=$((moved_311 + 1))
-      done < <(find snapshots -maxdepth 1 -type f -name '311_req*2026*.json' -print0)
-
-      # Fallback: if your 311 filenames don't include "2026", change the pattern
-      # above back to '311_req*.json'.
-
-      while IFS= read -r -d '' file; do
-        mv -f "$file" snapshots/archive2026/vehicle_data/
-        moved_veh=$((moved_veh + 1))
-      done < <(find snapshots -maxdepth 1 -type f -name 'columbus_scooters_2026*.csv' -print0)
-
-      echo "Moved ${moved_311} 311 file(s) and ${moved_veh} vehicle snapshot file(s)"
-
-  - name: Commit and push reorganized snapshots
-    shell: bash
-    run: |
-      set -euo pipefail
-
-      git config user.email "github-actions[bot]@users.noreply.github.com"
-      git config user.name "github-actions[bot]"
-
-      git add -A snapshots
-
-      if git diff --cached --quiet; then
-        echo "No snapshots to reorganize"
-        exit 0
-      fi
-
-      git commit -m "Organize 2026 snapshot files"
-
-      # Retry pull --rebase + push in case a collector job pushed to main
-      # while this workflow was running
-      for attempt in 1 2 3; do
-        git pull --rebase --autostash origin main
-        if git push origin HEAD:main; then
-          echo "Push succeeded on attempt ${attempt}"
-          exit 0
-        fi
-        echo "Push failed on attempt ${attempt}; retrying in 5s..."
-        sleep 5
-      done
-
-      echo "Failed to push reorganized snapshots after 3 attempts"
-      exit 1
-
-Trigger on manual pushes that add root-level snapshots to main
-
-push: branches: - main paths: - 'snapshots/311_req*.json' - 'snapshots/columbus_scooters_2026*.csv'
-
-Note: Commits pushed by another workflow using GITHUB_TOKEN will NOT
-
-trigger on: push. Adding a daily schedule ensures automated scraper
-
-snapshots are still archived reliably.
-
-schedule: - cron: '15 6 * * *' # 06:15 UTC (01:15 AM EST) daily workflow_dispatch:
-
-concurrency: group: organize-snapshots-${{ github.ref }} cancel-in-progress: false
-
-jobs: organize: runs-on: ubuntu-latest permissions: contents: write
-
 steps:
   - name: Checkout repository
     uses: actions/checkout@v4
     with:
-      # Always check out main cleanly so schedule/dispatch/push never hit detached HEAD
       ref: main
       fetch-depth: 0
 
@@ -98,51 +9,31 @@ steps:
     shell: bash
     run: |
       set -euo pipefail
-
-      # Guard in case snapshots/ does not exist yet
       mkdir -p snapshots/archive2026/311_data snapshots/archive2026/vehicle_data
-
       moved_311=0
       moved_veh=0
-
-      # Use standard `mv -f` instead of per-file `git mv`:
-      # 1. Avoids rewriting .git/index on every file (100x faster on large backlogs)
-      # 2. Avoids `fatal: destination exists` or untracked-file aborts
-      # 3. `git add -A snapshots` in the next step still tracks all moves as renames
       while IFS= read -r -d '' file; do
         mv -f "$file" snapshots/archive2026/311_data/
         moved_311=$((moved_311 + 1))
-      done < <(find snapshots -maxdepth 1 -type f -name '311_req*2026*.json' -print0)
-
-      # Fallback: if your 311 filenames don't include "2026", change the pattern
-      # above back to '311_req*.json'.
-
+      done < <(find snapshots -maxdepth 1 -type f -name '311_req*.json' -print0)
       while IFS= read -r -d '' file; do
         mv -f "$file" snapshots/archive2026/vehicle_data/
         moved_veh=$((moved_veh + 1))
       done < <(find snapshots -maxdepth 1 -type f -name 'columbus_scooters_2026*.csv' -print0)
-
       echo "Moved ${moved_311} 311 file(s) and ${moved_veh} vehicle snapshot file(s)"
 
   - name: Commit and push reorganized snapshots
     shell: bash
     run: |
       set -euo pipefail
-
       git config user.email "github-actions[bot]@users.noreply.github.com"
       git config user.name "github-actions[bot]"
-
       git add -A snapshots
-
       if git diff --cached --quiet; then
         echo "No snapshots to reorganize"
         exit 0
       fi
-
       git commit -m "Organize 2026 snapshot files"
-
-      # Retry pull --rebase + push in case a collector job pushed to main
-      # while this workflow was running
       for attempt in 1 2 3; do
         git pull --rebase --autostash origin main
         if git push origin HEAD:main; then
@@ -152,6 +43,5 @@ steps:
         echo "Push failed on attempt ${attempt}; retrying in 5s..."
         sleep 5
       done
-
       echo "Failed to push reorganized snapshots after 3 attempts"
       exit 1
