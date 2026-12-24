@@ -28,6 +28,26 @@ on:
         required: false
         default: ''
         type: string
+      warehouse_address:
+        description: 'Veo warehouse address for 200m inspection box'
+        required: false
+        default: '572 S Nelson Rd, Columbus, OH 43205'
+        type: string
+      warehouse_radius_m:
+        description: 'Warehouse inspection radius in meters'
+        required: false
+        default: '200'
+        type: string
+      warehouse_lat:
+        description: 'Optional manual latitude override for warehouse'
+        required: false
+        default: ''
+        type: string
+      warehouse_lon:
+        description: 'Optional manual longitude override for warehouse'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -51,7 +71,7 @@ jobs:
       - name: Install geospatial and plotting dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install numpy pandas scipy matplotlib pyproj tzdata
+          pip install numpy pandas scipy matplotlib pyproj tzdata requests
 
       - name: Write and run heatmap generator
         env:
@@ -60,12 +80,17 @@ jobs:
           TARGET_HOUR_EST: ${{ inputs.target_hour_est }}
           BASELINE_CSV: ${{ inputs.baseline_csv }}
           COMPARISON_CSV: ${{ inputs.comparison_csv }}
+          WAREHOUSE_ADDRESS: ${{ inputs.warehouse_address }}
+          WAREHOUSE_RADIUS_M: ${{ inputs.warehouse_radius_m }}
+          WAREHOUSE_LAT: ${{ inputs.warehouse_lat }}
+          WAREHOUSE_LON: ${{ inputs.warehouse_lon }}
         run: |
           cat << 'PYEOF' > /tmp/columbus_fleet_withdrawal_heatmap.py
           #!/usr/bin/env python3
           """
           Columbus Micromobility Fleet Withdrawal Heatmap — Reproducible Pipeline
           Brand: The Urban Strategist | Columbus, Ohio
+          Includes 200m Veo Warehouse boundary box, zoomed inspection map, and street-adjusted counts.
           """
 
           import argparse
@@ -81,8 +106,10 @@ jobs:
           matplotlib.use("Agg")
           import matplotlib.pyplot as plt
           import matplotlib.colors as mcolors
+          from matplotlib.patches import Circle, Rectangle
           import numpy as np
           import pandas as pd
+          import requests
           from pyproj import Transformer
           from scipy.ndimage import gaussian_filter
 
@@ -96,6 +123,7 @@ jobs:
           }
 
           TRANSFORMER = Transformer.from_crs("EPSG:4326", "EPSG:26917", always_xy=True)
+          INV_TRANSFORMER = Transformer.from_crs("EPSG:26917", "EPSG:4326", always_xy=True)
           GRID_RES_M = 100.0
           SMOOTH_SIGMA_M = 500.0
           VMAX_DENSITY = 24.0
@@ -105,6 +133,8 @@ jobs:
               "Veo": "#00A99D",
               "Combined": "#1F2937",
               "Increase": "#2563EB",
+              "Warehouse": "#DC2626",
+              "Disabled": "#6B7280",
               "BG": "#FFFFFF",
               "MAP_BG": "#F1F3F5",
               "INK": "#14171C",
@@ -125,6 +155,41 @@ jobs:
               ("Bexley", 39.9689, -82.9377),
               ("Whitehall", 39.9667, -82.8855),
           ]
+
+
+          def geocode_warehouse(address: str, lat_override: str = "", lon_override: str = ""):
+              if lat_override.strip() and lon_override.strip():
+                  return float(lat_override), float(lon_override), "manual_override"
+
+              try:
+                  r = requests.get(
+                      "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress",
+                      params={"address": address, "benchmark": "Public_AR_Current", "format": "json"},
+                      timeout=15,
+                  )
+                  r.raise_for_status()
+                  matches = r.json().get("result", {}).get("addressMatches", [])
+                  if matches:
+                      coords = matches[0]["coordinates"]
+                      return float(coords["y"]), float(coords["x"]), "us_census_geocoder"
+              except Exception as e:
+                  print(f"Census geocoder fallback triggered: {e}")
+
+              try:
+                  r = requests.get(
+                      "https://nominatim.openstreetmap.org/search",
+                      params={"q": address, "format": "json", "limit": 1},
+                      headers={"User-Agent": "TheUrbanStrategist-ColumbusMicromobility/1.0"},
+                      timeout=15,
+                  )
+                  r.raise_for_status()
+                  data = r.json()
+                  if data:
+                      return float(data[0]["lat"]), float(data[0]["lon"]), "osm_nominatim"
+              except Exception as e:
+                  print(f"Nominatim geocoder fallback triggered: {e}")
+
+              raise RuntimeError(f"Could not geocode '{address}'. Pass warehouse_lat and warehouse_lon inputs.")
 
 
           def parse_snapshot_timestamp(filepath: str):
@@ -197,18 +262,53 @@ jobs:
               else:
                   is_avail = (~is_disabled) & (~is_reserved)
 
-              eligible = df[is_avail].copy()
-              x, y = TRANSFORMER.transform(eligible["Longitude"].to_numpy(), eligible["Latitude"].to_numpy())
-              eligible["x_m"] = x
-              eligible["y_m"] = y
+              df["is_eligible_avail"] = is_avail
+              x, y = TRANSFORMER.transform(df["Longitude"].to_numpy(), df["Latitude"].to_numpy())
+              df["x_m"] = x
+              df["y_m"] = y
 
+              eligible = df[df["is_eligible_avail"]].copy()
               stats = {
                   "raw_rows": raw_rows,
                   "dedup_in_bounds": dedup_rows,
                   "eligible_available": len(eligible),
                   "by_company": eligible["Company"].value_counts().to_dict(),
               }
-              return eligible, stats
+              return df, eligible, stats
+
+
+          def analyze_warehouse_radius(all_df: pd.DataFrame, wh_x: float, wh_y: float, radius_m: float):
+              dist = np.hypot(all_df["x_m"] - wh_x, all_df["y_m"] - wh_y)
+              in_rad = all_df[dist <= radius_m].copy()
+              avail = in_rad[in_rad["is_eligible_avail"]]
+              unavail = in_rad[~in_rad["is_eligible_avail"]]
+
+              bbox_m = None
+              bbox_wgs84 = None
+              if len(in_rad) > 0:
+                  pad = 8.0
+                  xmin, xmax = float(in_rad["x_m"].min() - pad), float(in_rad["x_m"].max() + pad)
+                  ymin, ymax = float(in_rad["y_m"].min() - pad), float(in_rad["y_m"].max() + pad)
+                  bbox_m = {"xmin": xmin, "xmax": xmax, "ymin": ymin, "ymax": ymax}
+                  lon_min, lat_min = INV_TRANSFORMER.transform(xmin, ymin)
+                  lon_max, lat_max = INV_TRANSFORMER.transform(xmax, ymax)
+                  bbox_wgs84 = {
+                      "lat_min": round(float(lat_min), 6),
+                      "lat_max": round(float(lat_max), 6),
+                      "lon_min": round(float(lon_min), 6),
+                      "lon_max": round(float(lon_max), 6),
+                  }
+
+              summary = {
+                  "total_in_radius": int(len(in_rad)),
+                  "available_in_radius": int(len(avail)),
+                  "disabled_or_reserved_in_radius": int(len(unavail)),
+                  "available_by_company": avail["Company"].value_counts().to_dict(),
+                  "total_by_company": in_rad["Company"].value_counts().to_dict(),
+                  "vehicle_bbox_m": bbox_m,
+                  "vehicle_bbox_wgs84": bbox_wgs84,
+              }
+              return in_rad, summary
 
 
           def build_grid_spec():
@@ -239,7 +339,7 @@ jobs:
               return mcolors.LinearSegmentedColormap.from_list(name, colors, N=256)
 
 
-          def draw_panel(ax, surface, base_df, extent, cmap, title, count_base, count_comp, accent_color):
+          def draw_panel(ax, surface, base_df, extent, cmap, title, count_base, count_comp, accent_color, wh_overlay=None):
               xmin, xmax, ymin, ymax = extent
               ax.set_facecolor(COLORS["MAP_BG"])
               ax.set_xlim(xmin, xmax)
@@ -278,6 +378,25 @@ jobs:
                           bbox=dict(boxstyle="round,pad=0.12", facecolor="#FFFFFF", edgecolor="none", alpha=0.65),
                       )
 
+              if wh_overlay is not None:
+                  wh_x, wh_y, wh_r, wh_count = wh_overlay
+                  # Draw 200m radius bounding box (2r x 2r) with crisp dashed crimson outline
+                  box_half = max(wh_r, 350.0)  # visual minimum on metro scale while labeling exact 200m radius
+                  rect = Rectangle(
+                      (wh_x - wh_r, wh_y - wh_r), 2.0 * wh_r, 2.0 * wh_r,
+                      fill=False, edgecolor=COLORS["Warehouse"], linewidth=1.4, linestyle="--", zorder=7
+                  )
+                  ax.add_patch(rect)
+                  ax.annotate(
+                      f"Veo Warehouse\n(200 m box: {wh_count} avail.)",
+                      xy=(wh_x + wh_r, wh_y - wh_r),
+                      xytext=(wh_x + 2200.0, wh_y - 2600.0),
+                      fontsize=6.8, fontweight="bold", color=COLORS["Warehouse"],
+                      bbox=dict(boxstyle="round,pad=0.22", facecolor="#FFFFFF", edgecolor=COLORS["Warehouse"], lw=0.8, alpha=0.92),
+                      arrowprops=dict(arrowstyle="->", color=COLORS["Warehouse"], lw=0.9, shrinkA=0, shrinkB=2),
+                      zorder=8,
+                  )
+
               sb_x = xmin + 0.05 * (xmax - xmin)
               sb_y = ymin + 0.05 * (ymax - ymin)
               ax.plot([sb_x, sb_x + 5000.0], [sb_y, sb_y], color=COLORS["INK"], lw=1.6, zorder=6)
@@ -299,6 +418,93 @@ jobs:
               return im
 
 
+          def draw_warehouse_zoom(out_dir, slug, address, wh_x, wh_y, wh_lat, wh_lon, radius_m, base_est, comp_est, base_in, base_sum, comp_in, comp_sum):
+              fig, axes = plt.subplots(1, 2, figsize=(13.5, 6.8), dpi=300)
+              fig.patch.set_facecolor(COLORS["BG"])
+
+              fig.text(0.04, 0.945, "THE URBAN STRATEGIST   /   COLUMBUS, OHIO", fontsize=8.5, fontweight="bold", color=COLORS["INK"])
+              fig.text(0.96, 0.945, f"CENTER: {wh_lat:.5f}, {wh_lon:.5f}", fontsize=8.5, color=COLORS["MUTED"], ha="right")
+              fig.text(0.04, 0.895, f"Veo Warehouse 200 m Radius Inspection ({address})", fontsize=16, fontweight="bold", color=COLORS["INK"])
+              fig.text(
+                  0.04, 0.860,
+                  "Dashed circle shows 200 m radius; solid red box bounds all vehicles detected inside 200 m. Dots = GBFS available; × = disabled/reserved.",
+                  fontsize=9.5, color=COLORS["MUTED"]
+              )
+
+              view_half = radius_m * 1.45
+              panels = [
+                  (axes[0], f"Baseline • {base_est.strftime('%b %d, %Y %I:%M %p %Z')}", base_in, base_sum),
+                  (axes[1], f"Comparison • {comp_est.strftime('%b %d, %Y %I:%M %p %Z')}", comp_in, comp_sum),
+              ]
+
+              for ax, label, df_in, summ in panels:
+                  ax.set_facecolor(COLORS["MAP_BG"])
+                  ax.set_xlim(wh_x - view_half, wh_x + view_half)
+                  ax.set_ylim(wh_y - view_half, wh_y + view_half)
+                  ax.set_aspect("equal")
+                  ax.set_xticks([])
+                  ax.set_yticks([])
+                  for spine in ax.spines.values():
+                      spine.set_edgecolor("#DCE1E6")
+                      spine.set_linewidth(0.8)
+
+                  # Subtle 50m metric grid
+                  for offset in range(-int(radius_m), int(radius_m) + 1, 50):
+                      ax.axvline(wh_x + offset, color="#E2E8F0", lw=0.6, zorder=1)
+                      ax.axhline(wh_y + offset, color="#E2E8F0", lw=0.6, zorder=1)
+
+                  # 200m radius circle
+                  circ = Circle((wh_x, wh_y), radius_m, fill=False, edgecolor="#475569", lw=1.2, linestyle="--", zorder=2)
+                  ax.add_patch(circ)
+
+                  # Warehouse pin
+                  ax.scatter([wh_x], [wh_y], marker="*", s=110, c=COLORS["Warehouse"], edgecolors="#FFFFFF", linewidths=0.7, zorder=6, label="572 S Nelson Rd")
+
+                  # Vehicles inside 200m
+                  if len(df_in) > 0:
+                      avail = df_in[df_in["is_eligible_avail"]]
+                      unavail = df_in[~df_in["is_eligible_avail"]]
+
+                      for comp_name, col_hex in [("Veo", COLORS["Veo"]), ("Spin", COLORS["Spin"])]:
+                          sub_a = avail[avail["Company"].str.lower() == comp_name.lower()]
+                          if len(sub_a) > 0:
+                              ax.scatter(sub_a["x_m"], sub_a["y_m"], s=28, c=col_hex, alpha=0.82, edgecolors="#FFFFFF", linewidths=0.4, zorder=4, label=f"{comp_name} available ({len(sub_a)})")
+
+                      if len(unavail) > 0:
+                          ax.scatter(unavail["x_m"], unavail["y_m"], marker="x", s=34, c=COLORS["Disabled"], alpha=0.9, linewidths=1.1, zorder=5, label=f"Disabled/Reserved ({len(unavail)})")
+
+                      # Tight boundary box around all vehicles inside 200m
+                      b = summ["vehicle_bbox_m"]
+                      if b:
+                          rect = Rectangle(
+                              (b["xmin"], b["ymin"]), b["xmax"] - b["xmin"], b["ymax"] - b["ymin"],
+                              fill=False, edgecolor=COLORS["Warehouse"], linewidth=1.8, linestyle="-", zorder=7,
+                              label=f"Vehicle boundary box ({len(df_in)} total)"
+                          )
+                          ax.add_patch(rect)
+
+                  # 100 m scale bar
+                  sb_x = wh_x - view_half + 20.0
+                  sb_y = wh_y - view_half + 20.0
+                  ax.plot([sb_x, sb_x + 100.0], [sb_y, sb_y], color=COLORS["INK"], lw=1.8, zorder=8)
+                  ax.text(sb_x, sb_y + 8.0, "100 m", fontsize=8, color=COLORS["INK"], ha="left", va="bottom", zorder=8)
+                  ax.text(wh_x + view_half - 18.0, wh_y + view_half - 18.0, "↑ N", fontsize=8.5, fontweight="bold", color=COLORS["INK"], ha="right", va="top", zorder=8)
+
+                  ax.set_title(
+                      f"{label}\nInside 200 m: {summ['available_in_radius']:,} available  |  {summ['disabled_or_reserved_in_radius']:,} disabled/reserved",
+                      fontsize=9.8, fontweight="bold", color=COLORS["INK"], loc="left", pad=8
+                  )
+                  ax.legend(loc="lower right", fontsize=7.5, frameon=True, facecolor="#FFFFFF", framealpha=0.92, edgecolor="#CBD5E1")
+
+              plt.subplots_adjust(left=0.04, right=0.96, top=0.78, bottom=0.06, wspace=0.10)
+              wh_png = os.path.join(out_dir, f"columbus_veo_warehouse_200m_{slug}.png")
+              wh_pdf = os.path.join(out_dir, f"columbus_veo_warehouse_200m_{slug}.pdf")
+              fig.savefig(wh_png, dpi=300)
+              fig.savefig(wh_pdf)
+              plt.close(fig)
+              return wh_png, wh_pdf
+
+
           def main():
               parser = argparse.ArgumentParser()
               parser.add_argument("--repo-dir", type=str, default=".")
@@ -307,6 +513,10 @@ jobs:
               parser.add_argument("--target-hour-est", type=float, default=5.0)
               parser.add_argument("--baseline-csv", type=str, default="")
               parser.add_argument("--comparison-csv", type=str, default="")
+              parser.add_argument("--warehouse-address", type=str, default="572 S Nelson Rd, Columbus, OH 43205")
+              parser.add_argument("--warehouse-radius-m", type=float, default=200.0)
+              parser.add_argument("--warehouse-lat", type=str, default="")
+              parser.add_argument("--warehouse-lon", type=str, default="")
               parser.add_argument("--out-dir", type=str, default="outputs")
               args = parser.parse_args()
 
@@ -318,8 +528,14 @@ jobs:
               base_utc, base_est = parse_snapshot_timestamp(base_csv)
               comp_utc, comp_est = parse_snapshot_timestamp(comp_csv)
 
-              base_df, base_stats = load_and_validate_snapshot(base_csv)
-              comp_df, comp_stats = load_and_validate_snapshot(comp_csv)
+              base_all, base_df, base_stats = load_and_validate_snapshot(base_csv)
+              comp_all, comp_df, comp_stats = load_and_validate_snapshot(comp_csv)
+
+              wh_lat, wh_lon, wh_src = geocode_warehouse(args.warehouse_address, args.warehouse_lat, args.warehouse_lon)
+              wh_x, wh_y = TRANSFORMER.transform(wh_lon, wh_lat)
+
+              base_wh_in, base_wh_sum = analyze_warehouse_radius(base_all, wh_x, wh_y, args.warehouse_radius_m)
+              comp_wh_in, comp_wh_sum = analyze_warehouse_radius(comp_all, wh_x, wh_y, args.warehouse_radius_m)
 
               x_edges, y_edges, extent = build_grid_spec()
 
@@ -329,6 +545,7 @@ jobs:
                   ("Combined", COLORS["Combined"]),
               ]
 
+              # --- Figure 1: Availability Declines (3-panel PNG + PDF) ---
               fig, axes = plt.subplots(1, 3, figsize=(18, 7.8), dpi=300)
               fig.patch.set_facecolor(COLORS["BG"])
 
@@ -347,27 +564,44 @@ jobs:
 
               increase_surfaces = {}
               summary_rows = []
+              comp_wh_avail_total = comp_wh_sum["available_in_radius"]
+              comp_wh_avail_veo = comp_wh_sum["available_by_company"].get("Veo", 0)
+              base_wh_avail_total = base_wh_sum["available_in_radius"]
+              base_wh_avail_veo = base_wh_sum["available_by_company"].get("Veo", 0)
 
               for ax, (op_name, color) in zip(axes, operators):
                   if op_name == "Combined":
                       b_sub, c_sub = base_df, comp_df
+                      wh_overlay = (wh_x, wh_y, args.warehouse_radius_m, comp_wh_avail_total)
+                      wh_b, wh_c = base_wh_avail_total, comp_wh_avail_total
+                  elif op_name == "Veo":
+                      b_sub = base_df[base_df["Company"].str.lower() == "veo"]
+                      c_sub = comp_df[comp_df["Company"].str.lower() == "veo"]
+                      wh_overlay = (wh_x, wh_y, args.warehouse_radius_m, comp_wh_avail_veo)
+                      wh_b, wh_c = base_wh_avail_veo, comp_wh_avail_veo
                   else:
                       b_sub = base_df[base_df["Company"].str.lower() == op_name.lower()]
                       c_sub = comp_df[comp_df["Company"].str.lower() == op_name.lower()]
+                      wh_overlay = None
+                      wh_b = base_wh_sum["available_by_company"].get(op_name, 0)
+                      wh_c = comp_wh_sum["available_by_company"].get(op_name, 0)
 
                   d_base = density_surface(b_sub, x_edges, y_edges)
                   d_comp = density_surface(c_sub, x_edges, y_edges)
                   diff = d_comp - d_base
                   decline = np.maximum(0.0, -diff)
                   increase = np.maximum(0.0, diff)
-                  increase_surfaces[op_name] = (increase, b_sub, len(b_sub), len(c_sub))
+                  increase_surfaces[op_name] = (increase, b_sub, len(b_sub), len(c_sub), wh_overlay)
 
                   delta = len(c_sub) - len(b_sub)
                   pct = (delta / len(b_sub) * 100.0) if len(b_sub) > 0 else 0.0
-                  summary_rows.append((op_name, len(b_sub), len(c_sub), delta, pct))
+                  st_b, st_c = len(b_sub) - wh_b, len(c_sub) - wh_c
+                  st_d = st_c - st_b
+                  st_p = (st_d / st_b * 100.0) if st_b > 0 else 0.0
+                  summary_rows.append((op_name, len(b_sub), len(c_sub), delta, pct, wh_b, wh_c, st_b, st_c, st_d, st_p))
 
                   cmap = make_alpha_cmap(color, f"{op_name}_decline")
-                  im = draw_panel(ax, decline, b_sub, extent, cmap, op_name, len(b_sub), len(c_sub), color)
+                  im = draw_panel(ax, decline, b_sub, extent, cmap, op_name, len(b_sub), len(c_sub), color, wh_overlay=wh_overlay)
                   cbar = fig.colorbar(im, ax=ax, orientation="horizontal", fraction=0.035, pad=0.04, aspect=28)
                   cbar.set_ticks([0, 6, 12, 18, 24])
                   cbar.set_ticklabels(["0", "6", "12", "18", "24+"])
@@ -376,8 +610,8 @@ jobs:
 
               fig.text(
                   0.03, 0.055,
-                  f"Gray dots show {base_est.strftime('%b %d')} available supply. Uncolored areas had little or no net decline, including areas with no service.",
-                  fontsize=8.8, fontweight="bold", color=COLORS["INK"]
+                  f"Gray dots show {base_est.strftime('%b %d')} available supply. Dashed red box marks Veo warehouse (572 S Nelson Rd, 200 m radius: {comp_wh_avail_veo} Veo available on {comp_est.strftime('%b %d')}).",
+                  fontsize=8.6, fontweight="bold", color=COLORS["INK"]
               )
               fig.text(
                   0.03, 0.030,
@@ -398,6 +632,7 @@ jobs:
               fig.savefig(pdf_path)
               plt.close(fig)
 
+              # --- Figure 2: Localized Availability Increases (with 200m warehouse box) ---
               fig2, axes2 = plt.subplots(1, 3, figsize=(18, 7.4), dpi=300)
               fig2.patch.set_facecolor(COLORS["BG"])
               fig2.text(0.03, 0.94, "Columbus Fleet Availability Increases (Redistribution Check)", fontsize=18, fontweight="bold", color=COLORS["INK"])
@@ -405,14 +640,20 @@ jobs:
 
               inc_cmap = make_alpha_cmap(COLORS["Increase"], "increase_blue")
               for ax, (op_name, _) in zip(axes2, operators):
-                  inc, b_sub, n_b, n_c = increase_surfaces[op_name]
-                  im = draw_panel(ax, inc, b_sub, extent, inc_cmap, f"{op_name} (Increases)", n_b, n_c, COLORS["Increase"])
+                  inc, b_sub, n_b, n_c, wh_overlay = increase_surfaces[op_name]
+                  im = draw_panel(ax, inc, b_sub, extent, inc_cmap, f"{op_name} (Increases)", n_b, n_c, COLORS["Increase"], wh_overlay=wh_overlay)
                   cbar = fig2.colorbar(im, ax=ax, orientation="horizontal", fraction=0.035, pad=0.04, aspect=28)
                   cbar.set_label("more vehicles per km²", fontsize=8.5, color=COLORS["MUTED"])
               plt.subplots_adjust(left=0.03, right=0.97, top=0.82, bottom=0.12, wspace=0.10)
               inc_png_path = os.path.join(args.out_dir, f"columbus_fleet_increases_{slug}.png")
               fig2.savefig(inc_png_path, dpi=300)
               plt.close(fig2)
+
+              # --- Figure 3: Zoomed-in 200m Warehouse Inspection Map ---
+              wh_png, wh_pdf = draw_warehouse_zoom(
+                  args.out_dir, slug, args.warehouse_address, wh_x, wh_y, wh_lat, wh_lon,
+                  args.warehouse_radius_m, base_est, comp_est, base_wh_in, base_wh_sum, comp_wh_in, comp_wh_sum
+              )
 
               base_rel = os.path.relpath(base_csv, args.repo_dir)
               comp_rel = os.path.relpath(comp_csv, args.repo_dir)
@@ -426,6 +667,15 @@ jobs:
                   "crs": "EPSG:26917",
                   "grid_resolution_m": GRID_RES_M,
                   "gaussian_sigma_m": SMOOTH_SIGMA_M,
+                  "warehouse_inspection": {
+                      "address": args.warehouse_address,
+                      "radius_m": args.warehouse_radius_m,
+                      "lat": wh_lat,
+                      "lon": wh_lon,
+                      "geocode_source": wh_src,
+                      "baseline": base_wh_sum,
+                      "comparison": comp_wh_sum,
+                  },
                   "baseline": {
                       "path": base_rel,
                       "timestamp_utc": base_utc.isoformat(),
@@ -444,6 +694,8 @@ jobs:
                       "withdrawal_png": os.path.basename(png_path),
                       "withdrawal_pdf": os.path.basename(pdf_path),
                       "increases_png": os.path.basename(inc_png_path),
+                      "warehouse_zoom_png": os.path.basename(wh_png),
+                      "warehouse_zoom_pdf": os.path.basename(wh_pdf),
                   },
               }
               manifest_path = os.path.join(args.out_dir, f"source_manifest_{slug}.json")
@@ -455,14 +707,18 @@ jobs:
                   with open(summary_path, "a", encoding="utf-8") as sf:
                       sf.write("## Columbus Fleet Withdrawal Heatmap — Run Summary\n\n")
                       sf.write(f"- **Baseline:** `{base_rel}` ({base_est.strftime('%Y-%m-%d %H:%M:%S %Z')}) — commit `{base_sha[:10]}`\n")
-                      sf.write(f"- **Comparison:** `{comp_rel}` ({comp_est.strftime('%Y-%m-%d %H:%M:%S %Z')}) — commit `{comp_sha[:10]}`\n\n")
-                      sf.write("| Operator | Baseline | Comparison | Net Change | % Change |\n")
-                      sf.write("| :--- | :---: | :---: | :---: | :---: |\n")
-                      for op, nb, nc, d, p in summary_rows:
-                          sign = "+" if d > 0 else ""
-                          sf.write(f"| **{op}** | {nb:,} | {nc:,} | {sign}{d:,} | {sign}{p:.1f}% |\n")
+                      sf.write(f"- **Comparison:** `{comp_rel}` ({comp_est.strftime('%Y-%m-%d %H:%M:%S %Z')}) — commit `{comp_sha[:10]}`\n")
+                      sf.write(f"- **Warehouse Center:** `{args.warehouse_address}` ({wh_lat:.5f}, {wh_lon:.5f} via `{wh_src}`, radius `{args.warehouse_radius_m:.0f} m`)\n\n")
+                      sf.write("### Raw GBFS vs. Street-Adjusted Availability (Excluding 200 m Warehouse Box)\n\n")
+                      sf.write("| Operator | GBFS Base → Comp (Δ, %) | Inside 200 m Box (Base → Comp) | Street-Adjusted Base → Comp (Δ, %) |\n")
+                      sf.write("| :--- | :---: | :---: | :---: |\n")
+                      for op, nb, nc, d, p, wh_b, wh_c, st_b, st_c, st_d, st_p in summary_rows:
+                          s1 = "+" if d > 0 else ""
+                          s2 = "+" if st_d > 0 else ""
+                          sf.write(f"| **{op}** | {nb:,} → {nc:,} ({s1}{d:,}, {s1}{p:.1f}%) | {wh_b:,} → {wh_c:,} | **{st_b:,} → {st_c:,} ({s2}{st_d:,}, {s2}{st_p:.1f}%)** |\n")
+                      sf.write(f"\n- **Disabled/Reserved inside 200 m:** {base_wh_sum['disabled_or_reserved_in_radius']:,} (baseline) → {comp_wh_sum['disabled_or_reserved_in_radius']:,} (comparison)\n")
 
-              print("Generated:", png_path, pdf_path, inc_png_path, manifest_path)
+              print("Generated:", png_path, pdf_path, inc_png_path, wh_png, wh_pdf, manifest_path)
 
 
           if __name__ == "__main__":
@@ -476,6 +732,10 @@ jobs:
             --target-hour-est "$TARGET_HOUR_EST" \
             --baseline-csv "$BASELINE_CSV" \
             --comparison-csv "$COMPARISON_CSV" \
+            --warehouse-address "$WAREHOUSE_ADDRESS" \
+            --warehouse-radius-m "$WAREHOUSE_RADIUS_M" \
+            --warehouse-lat "$WAREHOUSE_LAT" \
+            --warehouse-lon "$WAREHOUSE_LON" \
             --out-dir outputs
 
       - name: Upload heatmap artifacts
